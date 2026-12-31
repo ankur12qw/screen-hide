@@ -38,7 +38,7 @@ python overai_win.py
 
 - **Hotkey:** `Ctrl+Alt+G` shows/hides the window. `Esc` hides it, `Ctrl+Q` quits (when focused).
 - **Hidden from screen sharing/recording:** uses `SetWindowDisplayAffinity` (`WDA_EXCLUDEFROMCAPTURE`). The window is also hidden from the taskbar and Alt+Tab, and titled "Notepad".
-- **Controls:** drag the top bar to move, `−`/`+` change opacity, dropdown switches between ChatGPT, Claude, Gemini, Grok, DeepSeek and Perplexity.
+- **Controls:** drag the top bar to move, `−`/`+` change opacity, dropdown switches between Copilot, Copilot (Work), ChatGPT, Claude, Gemini, Grok, DeepSeek and Perplexity. Some may be blocked by your organisation's policy; use the ones your IT allows.
 - **Saved data:** last service and logins are stored in `~/.overai`.
 
 **Before presenting:**
