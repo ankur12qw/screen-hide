@@ -5,7 +5,9 @@ OBS, Snipping Tool) via SetWindowDisplayAffinity. It also stays out of the
 taskbar and Alt+Tab. Toggle it with a global hotkey.
 
 Run:  python overai_win.py
-Hotkey: Ctrl+Alt+G (show/hide). Esc hides it, Ctrl+Q quits (when focused).
+Hotkeys: Ctrl+Alt+G shows/hides the window. Ctrl+Alt+A sends the copied text
+(e.g. a question from Teams captions or chat) to the AI and submits it.
+Esc hides it, Ctrl+Q quits (when focused).
 
 Limits: this hides the window from *software capture* only. A mirrored
 (duplicate) display or a camera pointed at your screen still shows it. Use
@@ -19,7 +21,8 @@ import threading
 from ctypes import wintypes
 from pathlib import Path
 
-from PyQt6.QtCore import QPoint, Qt, QUrl, pyqtSignal, QObject
+from PyQt6.QtCore import QEvent, QObject, QPoint, Qt, QTimer, QUrl, pyqtSignal
+from PyQt6.QtGui import QKeyEvent
 from PyQt6.QtWebEngineCore import QWebEnginePage, QWebEnginePermission, QWebEngineProfile
 from PyQt6.QtWebEngineWidgets import QWebEngineView
 from PyQt6.QtWidgets import (
@@ -32,6 +35,8 @@ from PyQt6.QtWidgets import (
 )
 
 AI_SERVICES = {
+    "Copilot (Work)": "https://m365.cloud.microsoft/chat",
+    "Copilot": "https://copilot.microsoft.com",
     "ChatGPT": "https://chat.openai.com",
     "Claude": "https://claude.ai/chat",
     "Gemini": "https://gemini.google.com",
@@ -39,17 +44,44 @@ AI_SERVICES = {
     "DeepSeek": "https://chat.deepseek.com",
     "Perplexity": "https://www.perplexity.ai",
 }
-DEFAULT_SERVICE = "ChatGPT"
+DEFAULT_SERVICE = "Copilot (Work)"
 
 DATA_DIR = Path.home() / ".overai"
 CONFIG_FILE = DATA_DIR / "config.json"
 
-# Hotkey: Ctrl+Alt+G
+# Global hotkeys
 MOD_ALT, MOD_CONTROL, MOD_NOREPEAT = 0x0001, 0x0002, 0x4000
 HOTKEY_MODS = MOD_CONTROL | MOD_ALT | MOD_NOREPEAT
-HOTKEY_VK = ord("G")
-HOTKEY_ID = 1
+HOTKEY_TOGGLE = 1  # Ctrl+Alt+G: show/hide
+HOTKEY_ASK = 2     # Ctrl+Alt+A: ask the copied text
+HOTKEYS = {
+    HOTKEY_TOGGLE: (ord("G"), "Ctrl+Alt+G"),
+    HOTKEY_ASK: (ord("A"), "Ctrl+Alt+A"),
+}
 WM_HOTKEY = 0x0312
+
+# Finds the chat input box, puts the text in it, and reports success.
+# Uses execCommand('insertText') so React-based sites register the input.
+INSERT_TEXT_JS = """
+(() => {
+  const text = %s;
+  const visible = el => el && el.offsetParent !== null && !el.disabled;
+  const known = ['#prompt-textarea', '#userInput', '#searchbox',
+                 'div[contenteditable="true"][role="textbox"]'];
+  let el = null;
+  for (const s of known) { const c = document.querySelector(s); if (visible(c)) { el = c; break; } }
+  if (!el) el = [...document.querySelectorAll('textarea, [contenteditable="true"]')].find(visible);
+  if (!el) return false;
+  el.focus();
+  document.execCommand('selectAll', false, null);
+  if (!document.execCommand('insertText', false, text) && el.tagName === 'TEXTAREA') {
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+    setter.call(el, text);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  return true;
+})();
+"""
 
 WDA_EXCLUDEFROMCAPTURE = 0x00000011  # Windows 10 2004+
 GWL_EXSTYLE = -20
@@ -76,25 +108,27 @@ def save_config(**updates) -> None:
 class HotkeyListener(QObject):
     """Runs a Win32 message loop on a thread and emits a signal on the hotkey."""
 
-    triggered = pyqtSignal()
+    triggered = pyqtSignal(int)  # hotkey id
 
     def start(self) -> None:
         self._ready = threading.Event()
-        self._ok = False
         threading.Thread(target=self._run, daemon=True).start()
         self._ready.wait(2)
-        if not self._ok:
-            print("Could not register Ctrl+Alt+G (already used by another app).")
 
     def _run(self) -> None:
-        self._ok = bool(user32.RegisterHotKey(None, HOTKEY_ID, HOTKEY_MODS, HOTKEY_VK))
+        registered = 0
+        for hk_id, (vk, label) in HOTKEYS.items():
+            if user32.RegisterHotKey(None, hk_id, HOTKEY_MODS, vk):
+                registered += 1
+            else:
+                print(f"Could not register {label} (already used by another app).")
         self._ready.set()
-        if not self._ok:
+        if not registered:
             return
         msg = wintypes.MSG()
         while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
-            if msg.message == WM_HOTKEY and msg.wParam == HOTKEY_ID:
-                self.triggered.emit()
+            if msg.message == WM_HOTKEY and msg.wParam in HOTKEYS:
+                self.triggered.emit(msg.wParam)
 
 
 class Overlay(QWidget):
@@ -188,14 +222,48 @@ class Overlay(QWidget):
     def step_opacity(self, delta: float) -> None:
         self.setWindowOpacity(min(1.0, max(0.2, self.windowOpacity() + delta)))
 
+    def on_hotkey(self, hk_id: int) -> None:
+        if hk_id == HOTKEY_TOGGLE:
+            self.toggle()
+        elif hk_id == HOTKEY_ASK:
+            self.ask_clipboard()
+
+    def bring_up(self) -> None:
+        self.show()
+        self.raise_()
+        self.activateWindow()
+        self.view.setFocus()
+
     def toggle(self) -> None:
         if self.isVisible():
             self.hide()
         else:
-            self.show()
-            self.raise_()
-            self.activateWindow()
-            self.view.setFocus()
+            self.bring_up()
+
+    def ask_clipboard(self) -> None:
+        """Paste the copied text into the chat box and submit it."""
+        text = QApplication.clipboard().text().strip()
+        if not text:
+            print("Clipboard is empty; copy a question first.")
+            return
+        self.bring_up()
+        # json.dumps gives a safely escaped JS string literal.
+        self.view.page().runJavaScript(INSERT_TEXT_JS % json.dumps(text), self._after_insert)
+
+    def _after_insert(self, ok) -> None:
+        if not ok:
+            print("Could not find the chat input box on this page.")
+            return
+        # A real Enter key press submits on every chat site (synthetic JS
+        # events are often ignored). Short delay lets the site enable Send.
+        QTimer.singleShot(200, self._press_enter)
+
+    def _press_enter(self) -> None:
+        target = self.view.focusProxy() or self.view
+        for kind in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease):
+            QApplication.sendEvent(
+                target, QKeyEvent(kind, Qt.Key.Key_Return, Qt.KeyboardModifier.NoModifier, "\r")
+            )
 
     # --- Dragging by the top bar ----------------------------------------
     def mousePressEvent(self, e):  # noqa: N802
@@ -227,7 +295,7 @@ def main() -> int:
     overlay.apply_stealth()  # needs a created native window
 
     hotkey = HotkeyListener()
-    hotkey.triggered.connect(overlay.toggle)
+    hotkey.triggered.connect(overlay.on_hotkey)
     hotkey.start()
 
     # No tray icon on purpose (it would be visible). Quit with Ctrl+Q while the

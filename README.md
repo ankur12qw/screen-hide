@@ -37,14 +37,15 @@ python overai_win.py
 ```
 
 - **Hotkey:** `Ctrl+Alt+G` shows/hides the window. `Esc` hides it, `Ctrl+Q` quits (when focused).
+- **Ask copied text:** copy a question (for example from Teams live captions or the meeting chat) and press `Ctrl+Alt+A`. The overlay opens, pastes it into the chat box and submits it.
 - **Hidden from screen sharing/recording:** uses `SetWindowDisplayAffinity` (`WDA_EXCLUDEFROMCAPTURE`). The window is also hidden from the taskbar and Alt+Tab, and titled "Notepad".
-- **Controls:** drag the top bar to move, `−`/`+` change opacity, dropdown switches between Copilot, Copilot (Work), ChatGPT, Claude, Gemini, Grok, DeepSeek and Perplexity. Some may be blocked by your organisation's policy; use the ones your IT allows.
+- **Controls:** drag the top bar to move, `◐−`/`◐+` change opacity, `—` hides the window, `✕` quits, dropdown switches between Copilot (Work), Copilot, ChatGPT, Claude, Gemini, Grok, DeepSeek and Perplexity. Some may be blocked by your organisation's policy; use the ones your IT allows.
 - **Saved data:** last service and logins are stored in `~/.overai`.
 
 **Before presenting:**
 - Use **Extend** display mode, not Duplicate. A mirrored projector shows the window, because the exclusion only applies to software capture.
 - Do a test call (Teams/Zoom/Meet) and share your screen to confirm the window does not appear.
-- If `Ctrl+Alt+G` is taken by another app, change `HOTKEY_VK` / `HOTKEY_MODS` in `overai_win.py`.
+- If `Ctrl+Alt+G` or `Ctrl+Alt+A` is taken by another app, change `HOTKEYS` / `HOTKEY_MODS` in `overai_win.py`.
 
 ---
 
