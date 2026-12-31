@@ -20,7 +20,7 @@ from ctypes import wintypes
 from pathlib import Path
 
 from PyQt6.QtCore import QPoint, Qt, QUrl, pyqtSignal, QObject
-from PyQt6.QtWebEngineCore import QWebEngineProfile
+from PyQt6.QtWebEngineCore import QWebEnginePage, QWebEnginePermission, QWebEngineProfile
 from PyQt6.QtWebEngineWidgets import QWebEngineView
 from PyQt6.QtWidgets import (
     QApplication,
@@ -121,9 +121,9 @@ class Overlay(QWidget):
             QWebEngineProfile.PersistentCookiesPolicy.ForcePersistentCookies
         )
         self.view = QWebEngineView(self)
-        from PyQt6.QtWebEngineCore import QWebEnginePage
-
-        self.view.setPage(QWebEnginePage(self.profile, self.view))
+        page = QWebEnginePage(self.profile, self.view)
+        page.permissionRequested.connect(self.on_permission)
+        self.view.setPage(page)
 
         bar = QWidget(self)
         bar.setStyleSheet(self.BAR_STYLE)
@@ -139,11 +139,15 @@ class Overlay(QWidget):
         row.addWidget(self.selector)
         row.addStretch(1)
 
-        for text, slot in (("−", lambda: self.step_opacity(-0.1)),
-                           ("+", lambda: self.step_opacity(0.1)),
-                           ("✕", self.hide)):
+        for text, tip, slot in (
+            ("◐−", "More transparent", lambda: self.step_opacity(-0.1)),
+            ("◐+", "Less transparent", lambda: self.step_opacity(0.1)),
+            ("—", "Hide window (Ctrl+Alt+G to show again)", self.hide),
+            ("✕", "Quit", QApplication.quit),
+        ):
             b = QPushButton(text)
-            b.setFixedSize(24, 22)
+            b.setToolTip(tip)
+            b.setFixedSize(30, 22)
             b.setFlat(True)
             b.clicked.connect(slot)
             row.addWidget(b)
@@ -169,6 +173,14 @@ class Overlay(QWidget):
         user32.SetWindowLongW(wintypes.HWND(hwnd), GWL_EXSTYLE, style)
 
     # --- Behaviour --------------------------------------------------------
+    def on_permission(self, permission) -> None:
+        """Allow microphone access so the chat sites' voice input works."""
+        if permission.permissionType() in (
+            QWebEnginePermission.PermissionType.MediaAudioCapture,
+            QWebEnginePermission.PermissionType.MediaAudioVideoCapture,
+        ):
+            permission.grant()
+
     def change_service(self, name: str) -> None:
         save_config(service=name)
         self.view.load(QUrl(AI_SERVICES[name]))
