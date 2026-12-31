@@ -158,6 +158,7 @@ class Overlay(QWidget):
         page = QWebEnginePage(self.profile, self.view)
         page.permissionRequested.connect(self.on_permission)
         self.view.setPage(page)
+        self.view.loadFinished.connect(self.on_load_finished)
 
         bar = QWidget(self)
         bar.setStyleSheet(self.BAR_STYLE)
@@ -214,6 +215,18 @@ class Overlay(QWidget):
             QWebEnginePermission.PermissionType.MediaAudioVideoCapture,
         ):
             permission.grant()
+
+    def on_load_finished(self, ok: bool) -> None:
+        """If the chosen service can't be reached (e.g. blocked by company
+        network), fall back to the default service instead of an error page."""
+        current = self.selector.currentText()
+        if ok or current == DEFAULT_SERVICE:
+            return
+        service_host = QUrl(AI_SERVICES[current]).host()
+        if self.view.url().host() != service_host:
+            return  # failure on some other page the user navigated to
+        print(f"{current} could not be reached; switching to {DEFAULT_SERVICE}.")
+        self.selector.setCurrentText(DEFAULT_SERVICE)  # saves and loads it
 
     def change_service(self, name: str) -> None:
         save_config(service=name)
