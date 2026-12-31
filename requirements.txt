@@ -3,3 +3,5 @@ pyobjc-framework-Quartz
 pyobjc-framework-WebKit
 setuptools
 py2app ; platform_system == "Darwin"
+PyQt6 ; platform_system == 'Windows'
+PyQt6-WebEngine ; platform_system == 'Windows'

@@ -25,6 +25,29 @@ python overai.py
 
 ---
 
+## 🪟 Windows Version
+
+`overai_win.py` is a Windows port (PyQt6 + WebEngine). Requires Windows 10 version 2004 or newer.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\activate
+pip install PyQt6 PyQt6-WebEngine
+python overai_win.py
+```
+
+- **Hotkey:** `Ctrl+Alt+G` shows/hides the window. `Esc` hides it, `Ctrl+Q` quits (when focused).
+- **Hidden from screen sharing/recording:** uses `SetWindowDisplayAffinity` (`WDA_EXCLUDEFROMCAPTURE`). The window is also hidden from the taskbar and Alt+Tab, and titled "Notepad".
+- **Controls:** drag the top bar to move, `−`/`+` change opacity, dropdown switches between ChatGPT, Claude, Gemini, Grok, DeepSeek and Perplexity.
+- **Saved data:** last service and logins are stored in `~/.overai`.
+
+**Before presenting:**
+- Use **Extend** display mode, not Duplicate. A mirrored projector shows the window, because the exclusion only applies to software capture.
+- Do a test call (Teams/Zoom/Meet) and share your screen to confirm the window does not appear.
+- If `Ctrl+Alt+G` is taken by another app, change `HOTKEY_VK` / `HOTKEY_MODS` in `overai_win.py`.
+
+---
+
 ## 🛠 Configuration
 
 - **Hotkey**: Default is `⌘ + G` — customizable in `config.json`
